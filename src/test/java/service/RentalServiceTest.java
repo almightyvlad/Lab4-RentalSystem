@@ -1,6 +1,8 @@
 
 package service;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import config.ApplicationConfig;
 import io.micrometer.prometheusmetrics.PrometheusConfig;
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry;
@@ -358,6 +360,40 @@ public class RentalServiceTest {
         );
 
         assertEquals(RentalContract.Status.ACTIVE, contract.getStatus());
+    }
+
+    @Test
+    void testChangeStatusUsingEnvironmentSecret() {
+        String secret = System.getenv("ADMIN_SECRET");
+
+        assumeTrue(
+                secret != null && !secret.isBlank(),
+                "ADMIN_SECRET is not configured"
+        );
+
+        RentalContractRepository repository = new RentalContractRepositoryImpl();
+
+        RentalContract contract = createContract(
+                102, 102, new Tenant(102, "Admin test"),
+                LocalDate.of(2026, 9, 1),
+                LocalDate.of(2026, 9, 5)
+        );
+
+        repository.save(contract);
+
+        RentalService service = new RentalService(
+                repository,
+                new ApplicationConfig("dev"),
+                new PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+        );
+
+        service.changeStatus(
+                102,
+                RentalContract.Status.INACTIVE,
+                secret
+        );
+
+        assertEquals(RentalContract.Status.INACTIVE, contract.getStatus());
     }
 
     @Test

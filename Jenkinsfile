@@ -16,9 +16,22 @@ pipeline {
     }
 
     stages {
+        stage('Prepare') {
+            steps {
+                script {
+                    env.EFFECTIVE_ENVIRONMENT =
+                        params.APP_ENVIRONMENT?.trim()
+                            ? params.APP_ENVIRONMENT
+                            : 'dev'
+
+                    echo "Выбранное окружение: ${env.EFFECTIVE_ENVIRONMENT}"
+                }
+            }
+        }
+
         stage('Build') {
             steps {
-                sh 'mvn compile -Dapp.environment=$APP_ENVIRONMENT'
+                sh 'mvn compile -Dapp.environment=$EFFECTIVE_ENVIRONMENT'
             }
         }
 
@@ -30,19 +43,19 @@ pipeline {
 
         stage('Test') {
             steps {
-                sh 'mvn test -Dapp.environment=$APP_ENVIRONMENT'
+                sh 'mvn test -Dapp.environment=$EFFECTIVE_ENVIRONMENT'
             }
         }
 
         stage('Package') {
             steps {
-                sh 'mvn package -DskipTests -Dapp.environment=$APP_ENVIRONMENT'
+                sh 'mvn package -DskipTests -Dapp.environment=$EFFECTIVE_ENVIRONMENT'
             }
         }
 
         stage('Finish') {
             steps {
-                echo "Pipeline успешно завершён! Environment: ${params.APP_ENVIRONMENT}"
+                echo "Pipeline успешно завершён! Environment: ${env.EFFECTIVE_ENVIRONMENT}"
                 echo 'ADMIN_SECRET получен из Jenkins Credentials'
             }
         }

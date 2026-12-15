@@ -13,6 +13,7 @@ pipeline {
     environment {
         PATH = "/opt/homebrew/bin:/usr/local/bin:$PATH"
         ADMIN_SECRET = credentials('admin-secret')
+        DEPLOY_DIR = '/Users/vlad/JenkinsDeploy/MyApplication'
     }
 
     stages {
@@ -50,6 +51,73 @@ pipeline {
         stage('Package') {
             steps {
                 sh 'mvn package -DskipTests -Dapp.environment=$EFFECTIVE_ENVIRONMENT'
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "Checking deployment artifacts..."
+
+                    test -f target/Lab2-1.0-SNAPSHOT.jar
+                    test -f config/dev.properties
+                    test -f config/test.properties
+
+                    mkdir -p "$DEPLOY_DIR/config"
+                    mkdir -p "$DEPLOY_DIR/backup"
+
+                    if [ -f "$DEPLOY_DIR/application.jar" ]; then
+                        echo "Saving previous application..."
+                        cp "$DEPLOY_DIR/application.jar" \
+                           "$DEPLOY_DIR/backup/previous-application.jar"
+                    else
+                        echo "No previous application found. First deployment."
+                    fi
+
+                    echo "Deploying new application..."
+
+                    cp target/Lab2-1.0-SNAPSHOT.jar \
+                       "$DEPLOY_DIR/application.jar"
+
+                    cp config/dev.properties \
+                       "$DEPLOY_DIR/config/dev.properties"
+
+                    cp config/test.properties \
+                       "$DEPLOY_DIR/config/test.properties"
+
+                    echo "Checking deployed files..."
+
+                    test -s "$DEPLOY_DIR/application.jar"
+                    test -s "$DEPLOY_DIR/config/dev.properties"
+                    test -s "$DEPLOY_DIR/config/test.properties"
+
+                    echo "Deployment completed successfully."
+                    ls -lh "$DEPLOY_DIR"
+                '''
+            }
+        }
+
+        stage('Run and Verify') {
+            steps {
+                sh '''
+                    set -eu
+
+                    CONFIG_PATH="$DEPLOY_DIR/config/$EFFECTIVE_ENVIRONMENT.properties"
+
+                    echo "Starting application..."
+                    echo "Environment: $EFFECTIVE_ENVIRONMENT"
+                    echo "Configuration: $CONFIG_PATH"
+
+                    java \
+                        -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
+                        -Dapp.config="$CONFIG_PATH" \
+                        -cp "$DEPLOY_DIR/application.jar" \
+                        org.example.DemoApplication
+
+                    echo "Application verification completed successfully."
+                '''
             }
         }
 

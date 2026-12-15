@@ -14,10 +14,23 @@ public class ApplicationConfig {
     private final int maxActiveApplications;
 
     public ApplicationConfig(String environment) {
-        this(environment, Path.of("config"));
+        this(
+                environment,
+                resolveConfigPath(environment)
+        );
     }
 
-    ApplicationConfig(String environment, Path configDirectory) {
+    private static Path resolveConfigPath(String environment) {
+        String configuredPath = System.getProperty("app.config");
+
+        if (configuredPath != null && !configuredPath.isBlank()) {
+            return Path.of(configuredPath);
+        }
+
+        return Path.of("config").resolve(environment + ".properties");
+    }
+
+    ApplicationConfig(String environment, Path configPath) {
         if (!"dev".equals(environment) && !"test".equals(environment)) {
             throw new IllegalArgumentException(
                     "Unknown environment: " + environment
@@ -25,7 +38,6 @@ public class ApplicationConfig {
         }
 
         this.environment = environment;
-        Path configPath = configDirectory.resolve(environment + ".properties");
 
         try (InputStream input = Files.newInputStream(configPath)) {
             properties.load(input);
@@ -36,6 +48,12 @@ public class ApplicationConfig {
         }
 
         requireProperty("app.environment");
+
+        if (!environment.equals(properties.getProperty("app.environment"))) {
+            throw new IllegalStateException(
+                    "Configuration environment does not match: " + environment
+            );
+        }
 
         this.minRentalDays = parsePositiveInteger("min.rental.days");
         this.maxActiveApplications =

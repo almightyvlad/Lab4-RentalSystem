@@ -115,7 +115,7 @@ pipeline {
                         -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
                         -Dapp.config="$CONFIG_PATH" \
                         -cp "$DEPLOY_DIR/application.jar" \
-                        org.example.DemoApplication
+                        org.example.DemoApplicationBr
                     then
                         echo "Application verification completed successfully."
                     else

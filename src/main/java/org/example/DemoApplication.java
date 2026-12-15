@@ -22,7 +22,7 @@ public class DemoApplication {
         ApplicationConfig config = new ApplicationConfig(environment);
 
         if (Boolean.getBoolean("demo.fail")) {
-            throw new IllegalStateException("Simulated deployment failure");
+            throw new IllegalStateException("Intentional failure for rollback test");
         }
 
         System.out.println("Environment: " + config.getEnvironment());

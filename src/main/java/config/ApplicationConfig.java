@@ -1,3 +1,4 @@
+
 package config;
 
 import java.io.IOException;
@@ -8,15 +9,23 @@ import java.util.Properties;
 
 public class ApplicationConfig {
     private final Properties properties = new Properties();
+    private final String environment;
+    private final int minRentalDays;
+    private final int maxActiveApplications;
 
     public ApplicationConfig(String environment) {
-        if (!environment.equals("dev") && !environment.equals("test")) {
+        this(environment, Path.of("config"));
+    }
+
+    ApplicationConfig(String environment, Path configDirectory) {
+        if (!"dev".equals(environment) && !"test".equals(environment)) {
             throw new IllegalArgumentException(
                     "Unknown environment: " + environment
             );
         }
 
-        Path configPath = Path.of("config", environment + ".properties");
+        this.environment = environment;
+        Path configPath = configDirectory.resolve(environment + ".properties");
 
         try (InputStream input = Files.newInputStream(configPath)) {
             properties.load(input);
@@ -27,8 +36,10 @@ public class ApplicationConfig {
         }
 
         requireProperty("app.environment");
-        requireProperty("min.rental.days");
-        requireProperty("max.active.applications");
+
+        this.minRentalDays = parsePositiveInteger("min.rental.days");
+        this.maxActiveApplications =
+                parsePositiveInteger("max.active.applications");
     }
 
     public String getEnvironment() {
@@ -36,18 +47,39 @@ public class ApplicationConfig {
     }
 
     public int getMinRentalDays() {
-        return Integer.parseInt(properties.getProperty("min.rental.days"));
+        return minRentalDays;
     }
 
     public int getMaxActiveApplications() {
-        return Integer.parseInt(properties.getProperty("max.active.applications"));
+        return maxActiveApplications;
     }
 
     private void requireProperty(String name) {
-        if (properties.getProperty(name) == null
-                || properties.getProperty(name).isBlank()) {
+        String value = properties.getProperty(name);
+
+        if (value == null || value.isBlank()) {
             throw new IllegalStateException(
                     "Missing configuration property: " + name
+            );
+        }
+    }
+
+    private int parsePositiveInteger(String name) {
+        requireProperty(name);
+
+        try {
+            int value = Integer.parseInt(properties.getProperty(name));
+
+            if (value <= 0) {
+                throw new IllegalStateException(
+                        "Configuration property must be positive: " + name
+                );
+            }
+
+            return value;
+        } catch (NumberFormatException e) {
+            throw new IllegalStateException(
+                    "Configuration property must be an integer: " + name, e
             );
         }
     }

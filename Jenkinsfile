@@ -112,7 +112,6 @@ pipeline {
                     echo "Configuration: $CONFIG_PATH"
 
                     if java \
-                        -Ddemo.fail=true \
                         -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
                         -Dapp.config="$CONFIG_PATH" \
                         -cp "$DEPLOY_DIR/application.jar" \

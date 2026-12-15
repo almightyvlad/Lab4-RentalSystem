@@ -3,12 +3,18 @@ package model;
 import java.time.LocalDate;
 
 public class RentalContract {
+    public enum Status {
+        ACTIVE,
+        INACTIVE
+    }
+
     private final int id;
     private final Property property;
     private final Owner owner;
     private final Tenant tenant;
     private final LocalDate startDate;
     private final LocalDate endDate;
+    private Status status = Status.ACTIVE;
 
     public RentalContract(
             int id,
@@ -16,24 +22,18 @@ public class RentalContract {
             Owner owner,
             Tenant tenant,
             LocalDate startDate,
-            LocalDate endDate) {
+            LocalDate endDate
+    ) {
+        if (endDate.isBefore(startDate)) {
+            throw new IllegalArgumentException(
+                    "End date cannot be before start date"
+            );
+        }
 
         this.id = id;
         this.property = property;
         this.owner = owner;
         this.tenant = tenant;
-
-        // ИЗМЕНЕНИЕ 1:
-        // Проверяем, что дата окончания не раньше даты начала.
-        // isBefore() возвращает true, если endDate находится раньше startDate.
-        if (endDate.isBefore(startDate)) {
-            // ИЗМЕНЕНИЕ 2:
-            // Выбрасываем исключение, потому что такой договор некорректен.
-            throw new IllegalArgumentException(
-                    "Дата окончания договора не может быть раньше даты начала"
-            );
-        }
-
         this.startDate = startDate;
         this.endDate = endDate;
     }
@@ -60,5 +60,13 @@ public class RentalContract {
 
     public LocalDate getEndDate() {
         return endDate;
+    }
+
+    public Status getStatus() {
+        return status;
+    }
+
+    public void setStatus(Status status) {
+        this.status = status;
     }
 }

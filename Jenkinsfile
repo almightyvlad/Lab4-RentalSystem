@@ -105,18 +105,39 @@ pipeline {
                     set -eu
 
                     CONFIG_PATH="$DEPLOY_DIR/config/$EFFECTIVE_ENVIRONMENT.properties"
+                    BACKUP_JAR="$DEPLOY_DIR/backup/previous-application.jar"
 
                     echo "Starting application..."
                     echo "Environment: $EFFECTIVE_ENVIRONMENT"
                     echo "Configuration: $CONFIG_PATH"
 
-                    java \
+                    if java \
                         -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
                         -Dapp.config="$CONFIG_PATH" \
                         -cp "$DEPLOY_DIR/application.jar" \
                         org.example.DemoApplication
+                    then
+                        echo "Application verification completed successfully."
+                    else
+                        APP_EXIT_CODE=$?
 
-                    echo "Application verification completed successfully."
+                        echo "ERROR: Application verification failed."
+                        echo "Application exit code: $APP_EXIT_CODE"
+
+                        if [ -f "$BACKUP_JAR" ]; then
+                            echo "Attempting rollback..."
+
+                            if cp "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"; then
+                                echo "Rollback completed successfully."
+                            else
+                                echo "ERROR: Rollback failed."
+                            fi
+                        else
+                            echo "ERROR: Rollback is impossible. No backup available."
+                        fi
+
+                        exit "$APP_EXIT_CODE"
+                    fi
                 '''
             }
         }

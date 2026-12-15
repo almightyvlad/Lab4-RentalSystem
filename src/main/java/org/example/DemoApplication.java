@@ -21,6 +21,8 @@ public class DemoApplication {
 
         ApplicationConfig config = new ApplicationConfig(environment);
 
+        throw new IllegalStateException("Simulated deployment failure");
+
         System.out.println("Environment: " + config.getEnvironment());
         System.out.println("Minimum rental days: " + config.getMinRentalDays());
         System.out.println("Maximum active applications: "

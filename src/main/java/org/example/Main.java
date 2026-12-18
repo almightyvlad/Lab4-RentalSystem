@@ -13,8 +13,7 @@ import java.util.concurrent.Executors;
 
 public class Main {
     public static void main(String[] args) throws IOException {
-        String environment = System.getProperty("app.environment", "dev");
-
+        String environment = System.getenv().getOrDefault("APP_ENV", "dev");
         ApplicationConfig config = new ApplicationConfig(environment);
 
         System.out.println("Environment: " + config.getEnvironment());

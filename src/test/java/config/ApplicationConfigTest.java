@@ -71,7 +71,6 @@ class ApplicationConfigTest {
                 () -> new ApplicationConfig("dev", tempDir)
         );
     }
-
     @Test
     void testNegativePropertyValue() throws IOException {
         writeConfig("""

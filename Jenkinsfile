@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -8,10 +7,16 @@ pipeline {
             choices: ['dev', 'test'],
             description: 'Выберите окружение приложения'
         )
+
+        choice(
+            name: 'RUN_MODE',
+            choices: ['normal', 'rollback-demo'],
+            description: 'Режим запуска Pipeline'
+        )
     }
 
     environment {
-        PATH = "/opt/homebrew/bin:/usr/local/bin:$PATH"
+        PATH += "/opt/homebrew/bin:/usr/local/bin:$PATH"
         ADMIN_SECRET = credentials('admin-secret')
         DEPLOY_DIR = '/Users/vlad/JenkinsDeploy/MyApplication'
         BACKUP_JAR = '/Users/vlad/JenkinsDeploy/MyApplication/backup/previous-application.jar'
@@ -27,6 +32,7 @@ pipeline {
                             : 'dev'
 
                     echo "Выбранное окружение: ${env.EFFECTIVE_ENVIRONMENT}"
+                    echo "Режим запуска: ${params.RUN_MODE}"
                 }
             }
         }
@@ -94,49 +100,103 @@ pipeline {
                     set -eu
 
                     CONFIG_PATH="$DEPLOY_DIR/config/$EFFECTIVE_ENVIRONMENT.properties"
+                    LOG_FILE="$DEPLOY_DIR/application.log"
+
+                    DEMO_FAIL=false
+
+                    if [ "$RUN_MODE" = "rollback-demo" ]; then
+                        DEMO_FAIL=true
+                        echo "Rollback demonstration mode enabled."
+                    fi
 
                     echo "Starting application..."
                     echo "Environment: $EFFECTIVE_ENVIRONMENT"
+                    echo "Demo failure: $DEMO_FAIL"
 
-                    java \
+                    APP_ENV="$EFFECTIVE_ENVIRONMENT" java \
                         -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
                         -Dapp.config="$CONFIG_PATH" \
+                        -Ddemo.fail="$DEMO_FAIL" \
                         -cp "$DEPLOY_DIR/application.jar" \
-                        org.example.DemoApplication
+                        org.example.Main \
+                        > "$LOG_FILE" 2>&1 &
 
-                    echo "Application verification completed successfully."
+                    APP_PID=$!
+
+                    APP_READY=false
+
+                    for i in $(seq 1 30); do
+                        if curl -fsS http://localhost:8081/metrics > /dev/null; then
+                            APP_READY=true
+                            break
+                        fi
+
+                        if ! kill -0 "$APP_PID" 2>/dev/null; then
+                            break
+                        fi
+
+                        sleep 1
+                    done
+
+                    if [ "$APP_READY" = "true" ]; then
+                        echo "Application started successfully."
+                        echo "Metrics endpoint is available."
+
+                        cat "$LOG_FILE"
+
+                        kill "$APP_PID" 2>/dev/null || true
+                        wait "$APP_PID" 2>/dev/null || true
+
+                        echo "Application verification completed successfully."
+                    else
+                        echo "Application failed to start or verify."
+                        cat "$LOG_FILE"
+
+                        set +e
+                        wait "$APP_PID"
+                        APP_EXIT_CODE=$?
+                        set -e
+
+                        if [ "$APP_EXIT_CODE" -eq 0 ]; then
+                            APP_EXIT_CODE=1
+                        fi
+
+                        exit "$APP_EXIT_CODE"
+                    fi
                 '''
+            }
+
+            post {
+                failure {
+                    script {
+                        echo "Run and Verify failed. Starting rollback..."
+
+                        if (fileExists(env.BACKUP_JAR)) {
+                            sh '''
+                                set -eu
+
+                                echo "Restoring previous application..."
+
+                                cp "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
+
+                                cmp -s "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
+
+                                echo "Rollback completed successfully."
+                            '''
+                        } else {
+                            echo "Rollback unavailable: previous application backup not found."
+                        }
+                    }
+                }
             }
         }
 
         stage('Finish') {
             steps {
-                echo "Pipeline успешно завершён! Environment: ${env.EFFECTIVE_ENVIRONMENT}"
+                echo "Pipeline успешно завершён!"
+                echo "Environment: ${env.EFFECTIVE_ENVIRONMENT}"
+                echo "Run mode: ${params.RUN_MODE}"
                 echo 'ADMIN_SECRET получен из Jenkins Credentials'
-            }
-        }
-    }
-
-    post {
-        failure {
-            script {
-                echo "Pipeline failed. Checking previous application..."
-
-                if (fileExists(env.BACKUP_JAR)) {
-                    sh '''
-                        set -eu
-
-                        echo "Restoring previous application..."
-
-                        cp "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
-
-                        cmp -s "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
-
-                        echo "Rollback completed successfully."
-                    '''
-                } else {
-                    echo "Rollback unavailable: previous application backup not found."
-                }
             }
         }
     }

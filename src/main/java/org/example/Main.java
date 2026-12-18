@@ -21,11 +21,18 @@ public class Main {
         System.out.println("Maximum active applications: "
                 + config.getMaxActiveApplications());
 
+        if (Boolean.getBoolean("demo.fail")) {
+            throw new IllegalStateException(
+                    "Intentional failure for rollback test"
+            );
+        }
+
         PrometheusMeterRegistry registry =
                 new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
 
         RentalService service = new RentalService(
-                new RentalContractRepositoryImpl(), config,
+                new RentalContractRepositoryImpl(),
+                config,
                 registry
         );
 
@@ -46,6 +53,8 @@ public class Main {
         server.setExecutor(Executors.newSingleThreadExecutor());
         server.start();
 
-        System.out.println("Metrics available at http://localhost:8081/metrics");
+        System.out.println(
+                "Metrics available at http://localhost:8081/metrics"
+        );
     }
 }

@@ -1,3 +1,4 @@
+```groovy
 pipeline {
     agent any
 
@@ -16,7 +17,7 @@ pipeline {
     }
 
     environment {
-        PATH = "/opt/homebrew/bin:/usr/local/bin:$PATH"
+        PATH = "/opt/homebrew/bin:/usr/local/bin:${env.PATH}"
         ADMIN_SECRET = credentials('admin-secret')
         DEPLOY_DIR = '/Users/vlad/JenkinsDeploy/MyApplication'
         BACKUP_JAR = '/Users/vlad/JenkinsDeploy/MyApplication/backup/previous-application.jar'
@@ -76,6 +77,7 @@ pipeline {
                     if [ -f "$DEPLOY_DIR/application.jar" ]; then
                         echo "Saving previous application..."
                         cp "$DEPLOY_DIR/application.jar" "$BACKUP_JAR"
+                        echo "Previous application saved successfully."
                     else
                         echo "No previous application found."
                     fi
@@ -126,12 +128,12 @@ pipeline {
                     APP_READY=false
 
                     for i in $(seq 1 30); do
-                        if curl -fsS http://localhost:8081/metrics > /dev/null; then
-                            APP_READY=true
+                        if ! kill -0 "$APP_PID" 2>/dev/null; then
                             break
                         fi
 
-                        if ! kill -0 "$APP_PID" 2>/dev/null; then
+                        if curl -fsS http://localhost:8081/metrics > /dev/null; then
+                            APP_READY=true
                             break
                         fi
 
@@ -169,22 +171,43 @@ pipeline {
             post {
                 failure {
                     script {
-                        echo "Run and Verify failed. Starting rollback..."
+                        echo '''
+==================================================
+             ROLLBACK INITIATED
+==================================================
+Run and Verify stage failed.
+Starting automatic restoration of previous version...
+==================================================
+                        '''
 
                         if (fileExists(env.BACKUP_JAR)) {
                             sh '''
                                 set -eu
 
-                                echo "Restoring previous application..."
+                                echo "STEP 1: Previous application backup found."
+                                echo "STEP 2: Restoring previous application JAR..."
 
                                 cp "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
 
+                                echo "STEP 3: Verifying restored JAR..."
+
                                 cmp -s "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
 
-                                echo "Rollback completed successfully."
+                                echo "STEP 4: Restoration verification passed."
+                            '''
+
+                            echo '''
+==================================================
+             ROLLBACK COMPLETED
+==================================================
+STATUS: SUCCESS
+PREVIOUS JAR: RESTORED
+INTEGRITY CHECK: PASSED
+APPLICATION: PREVIOUS VERSION
+==================================================
                             '''
                         } else {
-                            echo "Rollback unavailable: previous application backup not found."
+                            error('ROLLBACK FAILED: Previous application backup not found!')
                         }
                     }
                 }
@@ -201,3 +224,4 @@ pipeline {
         }
     }
 }
+```

@@ -14,7 +14,7 @@ pipeline {
         PATH = "/opt/homebrew/bin:/usr/local/bin:$PATH"
         ADMIN_SECRET = credentials('admin-secret')
         DEPLOY_DIR = '/Users/vlad/JenkinsDeploy/MyApplication'
-        DEPLOYED = 'false'
+        BACKUP_JAR = '/Users/vlad/JenkinsDeploy/MyApplication/backup/previous-application.jar'
     }
 
     stages {
@@ -25,8 +25,6 @@ pipeline {
                         params.APP_ENVIRONMENT?.trim()
                             ? params.APP_ENVIRONMENT
                             : 'dev'
-
-                    env.DEPLOYED = 'false'
 
                     echo "Выбранное окружение: ${env.EFFECTIVE_ENVIRONMENT}"
                 }
@@ -62,8 +60,6 @@ pipeline {
                 sh '''
                     set -eu
 
-                    echo "Checking deployment artifacts..."
-
                     test -f target/Lab2-1.0-SNAPSHOT.jar
                     test -f config/dev.properties
                     test -f config/test.properties
@@ -73,113 +69,74 @@ pipeline {
 
                     if [ -f "$DEPLOY_DIR/application.jar" ]; then
                         echo "Saving previous application..."
-                        cp "$DEPLOY_DIR/application.jar" \
-                           "$DEPLOY_DIR/backup/previous-application.jar"
+                        cp "$DEPLOY_DIR/application.jar" "$BACKUP_JAR"
                     else
-                        echo "No previous application found. First deployment."
+                        echo "No previous application found."
                     fi
 
                     echo "Deploying new application..."
 
-                    cp target/Lab2-1.0-SNAPSHOT.jar \
-                       "$DEPLOY_DIR/application.jar"
+                    cp target/Lab2-1.0-SNAPSHOT.jar "$DEPLOY_DIR/application.jar"
 
-                    cp config/dev.properties \
-                       "$DEPLOY_DIR/config/dev.properties"
-
-                    cp config/test.properties \
-                       "$DEPLOY_DIR/config/test.properties"
-
-                    echo "Checking deployed files..."
+                    cp config/dev.properties "$DEPLOY_DIR/config/dev.properties"
+                    cp config/test.properties "$DEPLOY_DIR/config/test.properties"
 
                     test -s "$DEPLOY_DIR/application.jar"
-                    test -s "$DEPLOY_DIR/config/dev.properties"
-                    test -s "$DEPLOY_DIR/config/test.properties"
 
                     echo "Deployment completed successfully."
-                    ls -lh "$DEPLOY_DIR"
                 '''
-
-                script {
-                    env.DEPLOYED = 'true'
-                }
             }
         }
 
         stage('Run and Verify') {
             steps {
-                catchError(
-                    buildResult: 'FAILURE',
-                    stageResult: 'FAILURE'
-                ) {
-                    sh '''
-                        set -eu
-
-                        CONFIG_PATH="$DEPLOY_DIR/config/$EFFECTIVE_ENVIRONMENT.properties"
-
-                        echo "Starting application..."
-                        echo "Environment: $EFFECTIVE_ENVIRONMENT"
-                        echo "Configuration: $CONFIG_PATH"
-
-                        java \
-                            -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
-                            -Dapp.config="$CONFIG_PATH" \
-                            -cp "$DEPLOY_DIR/application.jar" \
-                            org.example.DemoApplication
-
-                        echo "Application verification completed successfully."
-                    '''
-                }
-            }
-        }
-
-        stage('Rollback') {
-            when {
-                expression {
-                    env.DEPLOYED == 'true' &&
-                    currentBuild.currentResult == 'FAILURE'
-                }
-            }
-
-            steps {
                 sh '''
                     set -eu
 
-                    BACKUP_JAR="$DEPLOY_DIR/backup/previous-application.jar"
+                    CONFIG_PATH="$DEPLOY_DIR/config/$EFFECTIVE_ENVIRONMENT.properties"
 
-                    echo "======================================"
-                    echo "ROLLBACK STARTED"
-                    echo "======================================"
+                    echo "Starting application..."
+                    echo "Environment: $EFFECTIVE_ENVIRONMENT"
 
-                    if [ ! -f "$BACKUP_JAR" ]; then
-                        echo "ERROR: No backup available."
-                        exit 1
-                    fi
+                    java \
+                        -Dapp.environment="$EFFECTIVE_ENVIRONMENT" \
+                        -Dapp.config="$CONFIG_PATH" \
+                        -cp "$DEPLOY_DIR/application.jar" \
+                        org.example.DemoApplication
 
-                    echo "Restoring previous application..."
-
-                    cp "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
-
-                    echo "Verifying restored application..."
-
-                    cmp -s "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
-
-                    echo "Rollback completed successfully."
-                    ls -lh "$DEPLOY_DIR/application.jar"
+                    echo "Application verification completed successfully."
                 '''
             }
         }
 
         stage('Finish') {
-            when {
-                expression {
-                    currentBuild.currentResult == 'SUCCESS'
-                }
-            }
-
             steps {
                 echo "Pipeline успешно завершён! Environment: ${env.EFFECTIVE_ENVIRONMENT}"
                 echo 'ADMIN_SECRET получен из Jenkins Credentials'
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                echo "Pipeline failed. Checking previous application..."
+
+                if (fileExists(env.BACKUP_JAR)) {
+                    sh '''
+                        set -eu
+
+                        echo "Restoring previous application..."
+
+                        cp "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
+
+                        cmp -s "$BACKUP_JAR" "$DEPLOY_DIR/application.jar"
+
+                        echo "Rollback completed successfully."
+                    '''
+                } else {
+                    echo "Rollback unavailable: previous application backup not found."
+                }
             }
         }
     }

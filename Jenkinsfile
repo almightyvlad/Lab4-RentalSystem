@@ -16,7 +16,7 @@ pipeline {
     }
 
     environment {
-        PATH += "/opt/homebrew/bin:/usr/local/bin:$PATH"
+        PATH = "/opt/homebrew/bin:/usr/local/bin:$PATH"
         ADMIN_SECRET = credentials('admin-secret')
         DEPLOY_DIR = '/Users/vlad/JenkinsDeploy/MyApplication'
         BACKUP_JAR = '/Users/vlad/JenkinsDeploy/MyApplication/backup/previous-application.jar'

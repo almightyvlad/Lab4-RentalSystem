@@ -223,4 +223,3 @@ APPLICATION: PREVIOUS VERSION
         }
     }
 }
-```
